@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+import dns.exception
+import dns.resolver
+import requests
+
+
+RECORD_TYPES = ("A", "AAAA")
+
+DOH_PROVIDERS = (
+    ("Cloudflare DoH", "https://cloudflare-dns.com/dns-query"),
+    ("Google DoH", "https://dns.google/resolve"),
+    ("AliDNS DoH", "https://dns.alidns.com/resolve"),
+    ("DNSPod DoH", "https://doh.pub/dns-query"),
+)
+
+
+@dataclass(frozen=True)
+class DnsQuery:
+    dns_server: str
+    record_type: str
+    addresses: list[str] = field(default_factory=list)
+    error: str = ""
+    source: str = "DNS"
+
+    @property
+    def ok(self) -> bool:
+        return not self.error
+
+
+@dataclass(frozen=True)
+class DomainResolution:
+    domain: str
+    queries: list[DnsQuery]
+
+    def addresses_by_type(self) -> dict[str, list[str]]:
+        grouped: dict[str, list[str]] = {record_type: [] for record_type in RECORD_TYPES}
+        seen: dict[str, set[str]] = {record_type: set() for record_type in RECORD_TYPES}
+
+        for query in self.queries:
+            for address in query.addresses:
+                if address not in seen[query.record_type]:
+                    grouped[query.record_type].append(address)
+                    seen[query.record_type].add(address)
+
+        return grouped
+
+    def all_addresses(self) -> list[str]:
+        grouped = self.addresses_by_type()
+        return grouped["A"] + grouped["AAAA"]
+
+
+def resolve_domain(domain: str, dns_servers: list[str], timeout: float) -> DomainResolution:
+    queries: list[DnsQuery] = []
+    for dns_server in dns_servers:
+        for record_type in RECORD_TYPES:
+            queries.append(resolve_record(domain, dns_server, record_type, timeout))
+    for provider_name, endpoint in DOH_PROVIDERS:
+        for record_type in RECORD_TYPES:
+            queries.append(resolve_doh_record(domain, provider_name, endpoint, record_type, timeout))
+    return DomainResolution(domain=domain, queries=queries)
+
+
+def resolve_record(domain: str, dns_server: str, record_type: str, timeout: float) -> DnsQuery:
+    resolver = dns.resolver.Resolver(configure=False)
+    resolver.nameservers = [dns_server]
+    resolver.timeout = timeout
+    resolver.lifetime = timeout
+
+    try:
+        answers = resolver.resolve(domain, record_type)
+        addresses = [str(answer) for answer in answers]
+        return DnsQuery(dns_server=dns_server, record_type=record_type, addresses=addresses, source="DNS")
+    except dns.resolver.NoAnswer:
+        return DnsQuery(dns_server=dns_server, record_type=record_type, addresses=[], source="DNS")
+    except dns.resolver.NXDOMAIN:
+        return DnsQuery(dns_server=dns_server, record_type=record_type, error="域名不存在", source="DNS")
+    except dns.resolver.LifetimeTimeout:
+        return DnsQuery(dns_server=dns_server, record_type=record_type, error=f"查询超时（{timeout:g}s）", source="DNS")
+    except dns.exception.DNSException as exc:
+        return DnsQuery(dns_server=dns_server, record_type=record_type, error=str(exc), source="DNS")
+    except OSError as exc:
+        return DnsQuery(dns_server=dns_server, record_type=record_type, error=str(exc), source="DNS")
+
+
+def resolve_doh_record(domain: str, provider_name: str, endpoint: str, record_type: str, timeout: float) -> DnsQuery:
+    headers = {"accept": "application/dns-json"}
+    params = {"name": domain, "type": record_type}
+    try:
+        response = requests.get(endpoint, params=params, headers=headers, timeout=timeout)
+        response.raise_for_status()
+        payload = response.json()
+        status = payload.get("Status", 0)
+        if status != 0:
+            return DnsQuery(provider_name, record_type, error=f"DoH 状态码 {status}", source="DoH")
+
+        addresses = []
+        for answer in payload.get("Answer", []) or []:
+            if answer.get("type") == (1 if record_type == "A" else 28):
+                data = answer.get("data", "")
+                if data:
+                    addresses.append(data)
+        return DnsQuery(provider_name, record_type, addresses=addresses, source="DoH")
+    except Exception as exc:
+        return DnsQuery(provider_name, record_type, error=str(exc), source="DoH")
+
+
+def hosts_lines_for(resolutions: list[DomainResolution]) -> list[str]:
+    lines: list[str] = []
+    seen_pairs: set[tuple[str, str]] = set()
+
+    for resolution in resolutions:
+        for address in resolution.all_addresses():
+            pair = (address, resolution.domain)
+            if pair in seen_pairs:
+                continue
+            lines.append(f"{address}\t{resolution.domain}")
+            seen_pairs.add(pair)
+
+    return lines
+
+
+def device_footer() -> str:
+    return f"\n# 时间：{datetime.now().strftime('%Y-%m-%d %H:%M')}"

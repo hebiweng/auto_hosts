@@ -1,2 +1,62 @@
 # auto_hosts
-get healthy hosts ips
+
+一个本地 Web 工具，用来从多组 DNS 服务器解析域名，汇总 A / AAAA 记录，并生成 Hosts 条目。
+
+## 核心功能
+
+- 按 DNS 服务器逐个解析域名，而不是只取第一个可用 DNS 的结果。
+- 同时解析 IPv4 `A` 和 IPv6 `AAAA` 记录。
+- 汇总并去重所有 DNS 返回的地址，不再用本机端口连通性过滤结果。
+- 内置 Cloudflare、Google、AliDNS、DNSPod 的 DoH 兜底解析，减少本机 UDP 53 被拦截导致的漏结果。
+- 生成可复制的 Hosts 内容。
+- 可选保存到本地文件。
+- 可选写入本机系统 Hosts。
+- 可选通过 SSH 同步到服务器或 NAS 的 `/etc/hosts`。
+- 可选通过 Bark 或邮件发送完成通知。
+- 可检测本机 Hosts 中已经失效的 IP，并支持删除。
+
+## 项目结构
+
+```text
+auto_hosts/
+  app.py             # Flask 应用创建和启动
+  config.py          # 默认配置和 DNS 分组
+  dns_checker.py     # DNS A/AAAA 解析与结果汇总
+  hosts.py           # 本机 Hosts 读取、写入、失效清理
+  notifications.py   # Bark 和邮件通知
+  routes.py          # Web API 路由
+  server_sync.py     # SSH 同步服务器 Hosts
+  state.py           # 任务日志和运行状态
+  tasks.py           # 主任务编排
+templates/
+  index.html
+static/
+  css/app.css
+  js/app.js
+run.py
+requirements.txt
+```
+
+## 运行方式
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python run.py
+```
+
+启动后打开：
+
+```text
+http://127.0.0.1:5678
+```
+
+如果要写入或删除本机 Hosts：
+
+- Windows：以管理员身份运行终端。
+- macOS/Linux：使用 `sudo python run.py`。
+
+## 注意
+
+DNS 解析、Bark、邮件和 SSH 同步都依赖当前网络环境。不同地区、运营商、代理/VPN 状态下，DNS 返回结果可能不同。
