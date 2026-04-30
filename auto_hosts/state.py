@@ -9,6 +9,7 @@ class TaskState:
         self._lock = threading.RLock()
         self.task_log: list[str] = []
         self.result_content = ""
+        self.hosts_lines: list[str] = []
         self.is_running = False
         self.invalid_hosts: list[dict] = []
         self.cancel_event = threading.Event()
@@ -17,6 +18,7 @@ class TaskState:
         with self._lock:
             self.task_log = []
             self.result_content = ""
+            self.hosts_lines = []
             self.invalid_hosts = []
             self.is_running = True
             self.cancel_event.clear()

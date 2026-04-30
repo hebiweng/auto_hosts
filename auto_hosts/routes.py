@@ -63,6 +63,20 @@ def cancel():
     return jsonify({"status": "ok"})
 
 
+@bp.route("/write_local", methods=["POST"])
+def write_local():
+    state = get_state()
+    if state.is_running:
+        return jsonify({"ok": False, "msg": "任务正在运行中，请等待完成"}), 409
+    if not state.hosts_lines:
+        return jsonify({"ok": False, "msg": "暂无解析结果，请先运行查找任务"}), 400
+    from .hosts import write_local_hosts
+
+    ok = write_local_hosts(state, state.hosts_lines)
+    msg = "Hosts 写入完成，请查看日志获取详情" if ok else "写入失败，请查看日志获取详情"
+    return jsonify({"ok": ok, "msg": msg})
+
+
 @bp.route("/delete_invalid", methods=["POST"])
 def delete_invalid():
     ok = delete_invalid_local_hosts(get_state())

@@ -2,9 +2,11 @@ const logBox = document.getElementById("log_content");
 const resultBox = document.getElementById("result_content");
 const startBtn = document.getElementById("start_btn");
 const cancelBtn = document.getElementById("cancel_btn");
+const writeLocalBtn = document.getElementById("write_local_btn");
 let autoScrollLog = true;
 let pollTimers = [];
 let pollRunning = false;
+let thisRunWroteLocal = false;
 
 logBox.addEventListener("scroll", () => {
     autoScrollLog = logBox.scrollTop + logBox.clientHeight >= logBox.scrollHeight - 10;
@@ -25,6 +27,8 @@ function refreshResult() {
         .then((res) => res.text())
         .then((data) => {
             resultBox.innerText = data || "暂无结果";
+            const hasResult = data && data !== "暂无结果" && !data.startsWith("加载");
+            writeLocalBtn.hidden = !hasResult || thisRunWroteLocal;
         })
         .catch(() => { resultBox.innerText = "结果加载失败"; });
 }
@@ -106,6 +110,7 @@ function collectConfig() {
         nas_user: readValue("nas_user"),
         nas_pwd: readValue("nas_pwd"),
         nas_key_file: readValue("nas_key_file"),
+        nas_hosts_path: readValue("nas_hosts_path"),
         bark_enable: readCheckbox("bark_enable"),
         bark_key: readValue("bark_key"),
         bark_api: readValue("bark_api"),
@@ -146,6 +151,8 @@ function validateConfig(cfg) {
 function startTask() {
     const cfg = collectConfig();
     if (!validateConfig(cfg)) return;
+    thisRunWroteLocal = cfg.write_local_hosts === "1";
+    writeLocalBtn.hidden = true;
     startBtn.disabled = true;
     cancelBtn.hidden = false;
     startBtn.innerText = "运行中...";
@@ -198,6 +205,44 @@ function copyResult() {
     });
 }
 
+function writeLocalHosts() {
+    if (!confirm("确定将当前解析结果写入本地系统 Hosts 文件？")) return;
+    fetch("/write_local", { method: "POST" })
+        .then((res) => res.json())
+        .then((data) => {
+            alert(data.msg);
+            if (data.ok) writeLocalBtn.hidden = true;
+        })
+        .catch(() => alert("请求失败，请确认服务已启动"));
+}
+
+function initDnsCheckboxes() {
+    if (!SAVED_DNS) return;
+    const savedIps = new Set(SAVED_DNS.split(",").map(s => s.trim()).filter(Boolean));
+    if (savedIps.size === 0) return;
+
+    const allGroupIps = new Set();
+    document.querySelectorAll(".dns-check").forEach(cb => {
+        if (savedIps.has(cb.value)) {
+            cb.checked = true;
+        } else {
+            cb.checked = false;
+        }
+        allGroupIps.add(cb.value);
+    });
+
+    const customIps = [...savedIps].filter(ip => !allGroupIps.has(ip));
+    document.getElementById("custom_dns").value = customIps.join(", ");
+
+    document.querySelectorAll(".dns-all-check").forEach(parent => {
+        const group = parent.dataset.group;
+        const children = [...document.querySelectorAll(`.dns-check.${group}`)];
+        parent.checked = children.every(cb => cb.checked);
+        parent.indeterminate = !parent.checked && children.some(cb => cb.checked);
+    });
+}
+
+initDnsCheckboxes();
 refreshLog();
 refreshResult();
 refreshStatus();

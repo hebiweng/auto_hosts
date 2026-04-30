@@ -34,7 +34,8 @@ def sync_server_hosts(state: TaskState, config: dict, content: str) -> None:
             )
         sftp = ssh.open_sftp()
         try:
-            with sftp.open("/etc/hosts", "w") as f:
+            remote_path = config.get("nas_hosts_path") or "/etc/hosts"
+            with sftp.open(remote_path, "w") as f:
                 f.write(content)
         finally:
             sftp.close()

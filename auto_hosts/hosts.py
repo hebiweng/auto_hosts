@@ -64,6 +64,19 @@ def check_ip_alive(ip: str, timeout: float = 2) -> bool:
     return False
 
 
+def _check_entry(entry: tuple[str, str, str]) -> dict | None:
+    ip, domain, raw_line = entry
+    try:
+        parsed = ip_address(ip)
+        if parsed.is_loopback or parsed.is_multicast or parsed.is_unspecified or ip == "255.255.255.255":
+            return None
+    except ValueError:
+        return None
+    if not check_ip_alive(ip):
+        return {"type": "local", "ip": ip, "domain": domain, "raw": raw_line}
+    return None
+
+
 def check_local_hosts_invalid(state: TaskState) -> None:
     state.invalid_hosts = []
     hosts_path = get_system_hosts_path()
@@ -76,16 +89,19 @@ def check_local_hosts_invalid(state: TaskState) -> None:
     with open(hosts_path, "r", encoding="utf-8") as f:
         entries = parse_hosts_lines(f.readlines())
 
-    for ip, domain, raw_line in entries:
-        try:
-            parsed = ip_address(ip)
-            if parsed.is_loopback or parsed.is_multicast or parsed.is_unspecified or ip == "255.255.255.255":
-                continue
-        except ValueError:
-            continue
-        if not check_ip_alive(ip):
-            state.invalid_hosts.append({"type": "local", "ip": ip, "domain": domain, "raw": raw_line})
-            state.append_log(f"失效地址：{ip} -> {domain}")
+    if not entries:
+        state.append_log("本地 Hosts 中无有效条目")
+        return
+
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    with ThreadPoolExecutor(max_workers=min(len(entries), 20)) as executor:
+        futures = {executor.submit(_check_entry, entry): entry for entry in entries}
+        for future in as_completed(futures):
+            result = future.result()
+            if result:
+                state.invalid_hosts.append(result)
+                state.append_log(f"失效地址：{result['ip']} -> {result['domain']}")
 
     if state.invalid_hosts:
         state.append_log(f"检测完成：共发现 {len(state.invalid_hosts)} 个失效 Hosts 地址")

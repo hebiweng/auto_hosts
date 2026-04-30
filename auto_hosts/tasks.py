@@ -75,15 +75,20 @@ def generate_hosts(state: TaskState, config: dict) -> None:
             state.append_log(f"  汇总 AAAA：{', '.join(grouped['AAAA']) if grouped['AAAA'] else '无'}")
 
         result_lines = hosts_lines_for(resolutions)
+        state.hosts_lines = result_lines
         result = "# 自动生成 Hosts（DNS A/AAAA 解析结果）\n" + "\n".join(result_lines) + device_footer()
         state.set_result(result)
 
         if config["save_local"] == "1":
+            save_path = config["save_path"]
+            if save_path in (r"C:\Windows\System32\drivers\etc\hosts", "/etc/hosts"):
+                state.append_log("")
+                state.append_log("警告：保存路径与系统 Hosts 文件路径相同，建议改用\"写入本地 Hosts\"功能以避免格式冲突")
             try:
-                with open(config["save_path"], "w", encoding="utf-8") as f:
+                with open(save_path, "w", encoding="utf-8") as f:
                     f.write(result)
                 state.append_log("")
-                state.append_log(f"结果已保存到本地文件：{config['save_path']}")
+                state.append_log(f"结果已保存到本地文件：{save_path}")
             except Exception as exc:
                 state.append_log(f"本地文件保存失败：{exc}")
 
@@ -92,9 +97,13 @@ def generate_hosts(state: TaskState, config: dict) -> None:
             state.append_log("开始写入本地系统 Hosts...")
             write_local_hosts(state, result_lines)
 
-        sync_server_hosts(state, config, result)
-        send_notice(config=config, state=state, title="Hosts 解析完成", content=f"解析 IP：{len(result_lines)} 个")
-        check_local_hosts_invalid(state)
+        if state.cancel_event.is_set():
+            state.append_log("")
+            state.append_log("任务已被用户取消，跳过后续同步、通知及失效检测")
+        else:
+            sync_server_hosts(state, config, result)
+            send_notice(config=config, state=state, title="Hosts 解析完成", content=f"解析 IP：{len(result_lines)} 个")
+            check_local_hosts_invalid(state)
 
         state.append_log("")
         state.append_log(f"任务完成，生成 Hosts 条目：{len(result_lines)} 条，总耗时 {time.monotonic() - task_start:.2f}s")

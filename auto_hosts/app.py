@@ -14,6 +14,7 @@ from .system import check_admin
 
 def create_app() -> Flask:
     app = Flask(__name__, template_folder="../templates", static_folder="../static")
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
     app.extensions["task_state"] = TaskState()
     app.register_blueprint(bp)
     return app

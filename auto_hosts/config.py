@@ -4,6 +4,7 @@ import json
 import os
 
 DEFAULT_CONFIG = {
+    "dns_servers": "",
     "domains": "api.themoviedb.org,api.tmdb.org,github.com,u2.dmhy.org,hdbits.org",
     "connect_timeout": "5",
     "save_local": "0",
@@ -15,6 +16,7 @@ DEFAULT_CONFIG = {
     "nas_user": "admin",
     "nas_pwd": "",
     "nas_key_file": "",
+    "nas_hosts_path": "/etc/hosts",
     "bark_enable": "0",
     "bark_key": "",
     "bark_api": "https://api.day.app",
