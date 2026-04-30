@@ -177,10 +177,6 @@ def hosts_lines_for(resolutions: list[DomainResolution], check_alive: bool = Tru
             lines.append(f"{address}\t{resolution.domain}")
             seen_pairs.add(pair)
 
-    if check_alive and not lines:
-        import logging
-        logging.getLogger("auto_hosts").warning("All resolved IPs failed HTTPS connectivity check")
-
     return lines
 
 

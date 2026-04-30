@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import platform
 import socket
+import ssl
 from ipaddress import ip_address
 
 from .state import TaskState
@@ -51,11 +52,18 @@ def check_https_alive(ip: str, timeout: float = 3.0) -> bool:
     sock = socket.socket(family, socket.SOCK_STREAM)
     sock.settimeout(timeout)
     try:
-        if sock.connect_ex((ip, 443)) == 0:
+        if sock.connect_ex((ip, 443)) != 0:
+            return False
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        with ctx.wrap_socket(sock, server_hostname=None) as ssock:
+            ssock.do_handshake()
             return True
+    except (OSError, ValueError, ssl.SSLError):
+        return False
     finally:
         sock.close()
-    return False
 
 
 def check_ip_alive(ip: str, timeout: float = 2) -> bool:
