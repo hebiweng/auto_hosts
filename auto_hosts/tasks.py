@@ -48,9 +48,17 @@ def generate_hosts(state: TaskState, config: dict) -> None:
 
         resolutions = []
         for domain in domains:
+            if state.cancel_event.is_set():
+                state.append_log("")
+                state.append_log("任务已被用户取消")
+                break
             state.append_log("")
             state.append_log(f"解析域名：{domain}")
-            resolution = resolve_domain(domain, dns_servers, timeout=query_timeout)
+            resolution = resolve_domain(domain, dns_servers, timeout=query_timeout, cancel_event=state.cancel_event)
+            if state.cancel_event.is_set():
+                state.append_log("")
+                state.append_log("任务已被用户取消")
+                break
             resolutions.append(resolution)
 
             for query in resolution.queries:

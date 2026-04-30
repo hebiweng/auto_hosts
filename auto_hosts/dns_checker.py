@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -54,7 +55,7 @@ class DomainResolution:
         return grouped["A"] + grouped["AAAA"]
 
 
-def resolve_domain(domain: str, dns_servers: list[str], timeout: float) -> DomainResolution:
+def resolve_domain(domain: str, dns_servers: list[str], timeout: float, cancel_event: threading.Event | None = None) -> DomainResolution:
     calls: list[tuple[str, str, str, str]] = []
     for dns_server in dns_servers:
         for record_type in RECORD_TYPES:
@@ -64,18 +65,22 @@ def resolve_domain(domain: str, dns_servers: list[str], timeout: float) -> Domai
             calls.append(("doh", provider_name, endpoint, record_type))
 
     results: dict[tuple[str, str, str], DnsQuery] = {}
+    cancel_event = cancel_event or threading.Event()
 
     def _run(call_type: str, arg1: str, arg2: str, rt: str) -> None:
+        if cancel_event.is_set():
+            return
         if call_type == "dns":
             results[(call_type, arg1, rt)] = resolve_record(domain, arg1, rt, timeout)
         else:
             results[(call_type, arg1, rt)] = resolve_doh_record(domain, arg1, arg2, rt, timeout)
 
     with ThreadPoolExecutor(max_workers=min(len(calls), 10)) as executor:
-        futures = {
-            executor.submit(_run, call_type, arg1, arg2, rt): (call_type, arg1, arg2, rt)
-            for call_type, arg1, arg2, rt in calls
-        }
+        futures = []
+        for call_type, arg1, arg2, rt in calls:
+            if cancel_event.is_set():
+                break
+            futures.append(executor.submit(_run, call_type, arg1, arg2, rt))
         for future in as_completed(futures):
             future.result()
 
@@ -84,6 +89,8 @@ def resolve_domain(domain: str, dns_servers: list[str], timeout: float) -> Domai
         key = (call_type, arg1, rt)
         if key in results:
             queries.append(results[key])
+        elif cancel_event.is_set():
+            queries.append(DnsQuery(arg1, rt, error="任务已取消", source="DNS" if call_type == "dns" else "DoH"))
         else:
             if call_type == "dns":
                 queries.append(DnsQuery(arg1, rt, error="查询失败", source="DNS"))
@@ -97,7 +104,7 @@ def resolve_record(domain: str, dns_server: str, record_type: str, timeout: floa
     resolver = dns.resolver.Resolver(configure=False)
     resolver.nameservers = [dns_server]
     resolver.timeout = timeout
-    resolver.lifetime = timeout
+    resolver.lifetime = timeout * 2
 
     try:
         answers = resolver.resolve(domain, record_type)

@@ -1,7 +1,10 @@
 const logBox = document.getElementById("log_content");
 const resultBox = document.getElementById("result_content");
 const startBtn = document.getElementById("start_btn");
+const cancelBtn = document.getElementById("cancel_btn");
 let autoScrollLog = true;
+let pollTimers = [];
+let pollRunning = false;
 
 logBox.addEventListener("scroll", () => {
     autoScrollLog = logBox.scrollTop + logBox.clientHeight >= logBox.scrollHeight - 10;
@@ -13,7 +16,8 @@ function refreshLog() {
         .then((data) => {
             logBox.innerText = data || "暂无日志";
             if (autoScrollLog) logBox.scrollTop = logBox.scrollHeight;
-        });
+        })
+        .catch(() => { logBox.innerText = "日志加载失败"; });
 }
 
 function refreshResult() {
@@ -21,16 +25,35 @@ function refreshResult() {
         .then((res) => res.text())
         .then((data) => {
             resultBox.innerText = data || "暂无结果";
-        });
+        })
+        .catch(() => { resultBox.innerText = "结果加载失败"; });
 }
 
 function refreshStatus() {
     fetch("/status")
         .then((res) => res.json())
         .then((data) => {
-            startBtn.disabled = data.is_running;
-            startBtn.innerText = data.is_running ? "运行中..." : "开始查找";
-        });
+            const running = data.is_running;
+            startBtn.disabled = running;
+            cancelBtn.hidden = !running;
+            startBtn.innerText = running ? "运行中..." : "开始查找";
+            if (!running && pollRunning) stopPolling();
+        })
+        .catch(() => {});
+}
+
+function startPolling() {
+    if (pollRunning) return;
+    pollRunning = true;
+    pollTimers.push(setInterval(refreshLog, 500));
+    pollTimers.push(setInterval(refreshResult, 1000));
+    pollTimers.push(setInterval(refreshStatus, 1000));
+}
+
+function stopPolling() {
+    pollRunning = false;
+    pollTimers.forEach(clearInterval);
+    pollTimers = [];
 }
 
 document.querySelectorAll(".dns-all-check").forEach((item) => {
@@ -82,6 +105,7 @@ function collectConfig() {
         nas_port: readValue("nas_port"),
         nas_user: readValue("nas_user"),
         nas_pwd: readValue("nas_pwd"),
+        nas_key_file: readValue("nas_key_file"),
         bark_enable: readCheckbox("bark_enable"),
         bark_key: readValue("bark_key"),
         bark_api: readValue("bark_api"),
@@ -94,37 +118,86 @@ function collectConfig() {
     };
 }
 
+function validateConfig(cfg) {
+    if (!cfg.domains.trim()) {
+        alert("请填写至少一个域名");
+        return false;
+    }
+    if (!cfg.dns_servers.trim()) {
+        alert("请选择至少一个 DNS 服务器");
+        return false;
+    }
+    const timeout = parseFloat(cfg.connect_timeout);
+    if (isNaN(timeout) || timeout <= 0 || timeout > 30) {
+        alert("DNS 查询超时必须在 0.5~30 秒之间");
+        return false;
+    }
+    const customDns = document.getElementById("custom_dns").value.trim();
+    if (customDns) {
+        const invalid = customDns.split(",").map((x) => x.trim()).filter((x) => x && !/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(x));
+        if (invalid.length) {
+            alert("自定义 DNS 包含无效 IP: " + invalid.join(", "));
+            return false;
+        }
+    }
+    return true;
+}
+
 function startTask() {
+    const cfg = collectConfig();
+    if (!validateConfig(cfg)) return;
     startBtn.disabled = true;
+    cancelBtn.hidden = false;
     startBtn.innerText = "运行中...";
+    startPolling();
     fetch("/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(collectConfig()),
+        body: JSON.stringify(cfg),
     }).then((res) => {
         if (!res.ok && res.status !== 409) {
-            alert("任务启动失败，请查看日志或稍后再试");
+            res.text().then((msg) => alert("任务启动失败：" + msg));
+        } else if (res.status === 409) {
+            res.json().then((d) => alert(d.message));
         }
         refreshStatus();
+    }).catch(() => {
+        alert("网络请求失败，请确认服务已启动");
+        startBtn.disabled = false;
+        cancelBtn.hidden = true;
+        startBtn.innerText = "开始查找";
+        stopPolling();
     });
+}
+
+function cancelTask() {
+    fetch("/cancel", { method: "POST" })
+        .then((res) => res.json())
+        .then((data) => {
+            if (data.status === "ok") {
+                startBtn.disabled = true;
+                cancelBtn.hidden = true;
+            }
+        })
+        .catch(() => {});
 }
 
 function deleteInvalidHosts() {
     if (!confirm("确定删除所有检测到的失效 Hosts 地址？")) return;
     fetch("/delete_invalid", { method: "POST" })
         .then((res) => res.json())
-        .then((data) => alert(data.msg));
+        .then((data) => alert(data.msg))
+        .catch(() => alert("请求失败，请确认服务已启动"));
 }
 
 function copyResult() {
     navigator.clipboard.writeText(resultBox.innerText).then(() => {
         alert("已复制到剪贴板");
+    }).catch(() => {
+        alert("复制失败，请手动复制");
     });
 }
 
 refreshLog();
 refreshResult();
 refreshStatus();
-setInterval(refreshLog, 500);
-setInterval(refreshResult, 1000);
-setInterval(refreshStatus, 1000);

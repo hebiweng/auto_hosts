@@ -28,9 +28,11 @@ def send_notice(state: TaskState, config: dict, title: str, content: str) -> Non
             msg["From"] = config["mail_user"]
             msg["To"] = config["mail_to"]
             server = smtplib.SMTP_SSL(config["mail_smtp"], int(config["mail_port"]), timeout=10)
-            server.login(config["mail_user"], config["mail_pwd"])
-            server.sendmail(config["mail_user"], config["mail_to"], msg.as_string())
-            server.quit()
+            try:
+                server.login(config["mail_user"], config["mail_pwd"])
+                server.sendmail(config["mail_user"], config["mail_to"], msg.as_string())
+            finally:
+                server.quit()
             state.append_log("邮件通知发送成功")
         except Exception as exc:
             state.append_log(f"邮件通知发送失败：{exc}")

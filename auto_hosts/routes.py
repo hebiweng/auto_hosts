@@ -54,6 +54,15 @@ def get_result():
     return Response(get_state().result_content, content_type="text/plain; charset=utf-8")
 
 
+@bp.route("/cancel", methods=["POST"])
+def cancel():
+    state = get_state()
+    if not state.is_running:
+        return jsonify({"status": "idle", "message": "没有运行中的任务"}), 409
+    state.cancel()
+    return jsonify({"status": "ok"})
+
+
 @bp.route("/delete_invalid", methods=["POST"])
 def delete_invalid():
     ok = delete_invalid_local_hosts(get_state())

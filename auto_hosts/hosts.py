@@ -29,6 +29,19 @@ def parse_hosts_lines(lines: list[str]) -> list[tuple[str, str, str]]:
     return valid
 
 
+def _check_port(args: tuple[str, int, float, int]) -> int | None:
+    ip, port, timeout, family = args
+    target = (ip, port, 0, 0) if family == socket.AF_INET6 else (ip, port)
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as sock:
+            sock.settimeout(timeout)
+            if sock.connect_ex(target) == 0:
+                return port
+    except OSError:
+        pass
+    return None
+
+
 def check_ip_alive(ip: str, timeout: float = 2) -> bool:
     try:
         parsed_ip = ip_address(ip)
@@ -36,15 +49,18 @@ def check_ip_alive(ip: str, timeout: float = 2) -> bool:
         return False
 
     family = socket.AF_INET6 if parsed_ip.version == 6 else socket.AF_INET
-    for port in (22, 80, 443, 8080, 8443):
-        target = (ip, port, 0, 0) if parsed_ip.version == 6 else (ip, port)
-        try:
-            with socket.socket(family, socket.SOCK_STREAM) as sock:
-                sock.settimeout(timeout)
-                if sock.connect_ex(target) == 0:
-                    return True
-        except OSError:
-            continue
+    ports = (22, 80, 443, 8080, 8443)
+
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    with ThreadPoolExecutor(max_workers=len(ports)) as executor:
+        futures = {
+            executor.submit(_check_port, (ip, port, timeout, family)): port
+            for port in ports
+        }
+        for future in as_completed(futures):
+            if future.result() is not None:
+                return True
     return False
 
 

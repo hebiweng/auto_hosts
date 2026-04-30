@@ -11,6 +11,7 @@ class TaskState:
         self.result_content = ""
         self.is_running = False
         self.invalid_hosts: list[dict] = []
+        self.cancel_event = threading.Event()
 
     def reset_for_run(self) -> None:
         with self._lock:
@@ -18,10 +19,14 @@ class TaskState:
             self.result_content = ""
             self.invalid_hosts = []
             self.is_running = True
+            self.cancel_event.clear()
 
     def finish_run(self) -> None:
         with self._lock:
             self.is_running = False
+
+    def cancel(self) -> None:
+        self.cancel_event.set()
 
     def append_log(self, msg: str) -> None:
         time_str = datetime.now().strftime("%H:%M:%S")

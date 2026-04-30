@@ -98,6 +98,10 @@
                         <label class="form-label">SSH 密码</label>
                         <input type="password" id="nas_pwd" class="form-control" value="{{ default.nas_pwd }}">
                     </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">SSH 密钥文件路径（可选）</label>
+                        <input type="text" id="nas_key_file" class="form-control" value="{{ default.nas_key_file }}" placeholder="留空则使用密码登录">
+                    </div>
                 </div>
             </div>
         </section>
@@ -151,6 +155,7 @@
 
     <div class="text-center mt-4">
         <button class="btn btn-primary px-4 py-2" onclick="startTask()" id="start_btn">开始查找</button>
+        <button class="btn btn-warning px-4 py-2 ms-2" onclick="cancelTask()" id="cancel_btn" hidden>取消任务</button>
     </div>
 </main>
 

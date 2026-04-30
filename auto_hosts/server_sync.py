@@ -13,6 +13,7 @@ def sync_server_hosts(state: TaskState, config: dict, content: str) -> None:
     try:
         ssh = paramiko.SSHClient()
         ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        state.append_log("警告：SSH 主机密钥验证已跳过，存在中间人攻击风险")
         key_file = config.get("nas_key_file", "")
         if key_file:
             key = paramiko.RSAKey.from_private_key_file(key_file)
@@ -31,8 +32,12 @@ def sync_server_hosts(state: TaskState, config: dict, content: str) -> None:
                 config["nas_pwd"],
                 timeout=8,
             )
-        with ssh.open_sftp().open("/etc/hosts", "w") as f:
-            f.write(content)
+        sftp = ssh.open_sftp()
+        try:
+            with sftp.open("/etc/hosts", "w") as f:
+                f.write(content)
+        finally:
+            sftp.close()
         ssh.close()
         state.append_log("服务器 Hosts 同步完成")
     except Exception as exc:

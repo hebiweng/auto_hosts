@@ -134,7 +134,8 @@ def load_user_config() -> dict:
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             saved = json.load(f)
-    except Exception:
+    except Exception as exc:
+        print(f"加载用户配置失败：{exc}")
         saved = {}
     config = DEFAULT_CONFIG | saved
     return apply_env_overrides(config)
@@ -145,5 +146,5 @@ def save_user_config(config: dict) -> None:
     try:
         with open(CONFIG_FILE, "w", encoding="utf-8") as f:
             json.dump(safe, f, ensure_ascii=False, indent=2)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"保存用户配置失败：{exc}")
