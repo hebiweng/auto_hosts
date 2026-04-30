@@ -42,6 +42,22 @@ def _check_port(args: tuple[str, int, float, int]) -> int | None:
     return None
 
 
+def check_https_alive(ip: str, timeout: float = 3.0) -> bool:
+    try:
+        parsed = ip_address(ip)
+    except ValueError:
+        return False
+    family = socket.AF_INET6 if parsed.version == 6 else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    sock.settimeout(timeout)
+    try:
+        if sock.connect_ex((ip, 443)) == 0:
+            return True
+    finally:
+        sock.close()
+    return False
+
+
 def check_ip_alive(ip: str, timeout: float = 2) -> bool:
     try:
         parsed_ip = ip_address(ip)

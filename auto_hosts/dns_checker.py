@@ -144,17 +144,42 @@ def resolve_doh_record(domain: str, provider_name: str, endpoint: str, record_ty
         return DnsQuery(provider_name, record_type, error=str(exc), source="DoH")
 
 
-def hosts_lines_for(resolutions: list[DomainResolution]) -> list[str]:
+def filter_alive_ips(ips: list[str], timeout: float = 3.0) -> list[str]:
+    if not ips:
+        return []
+    from .hosts import check_https_alive
+
+    alive: dict[str, bool] = {}
+    with ThreadPoolExecutor(max_workers=min(len(ips), 15)) as executor:
+        futures = {executor.submit(check_https_alive, ip, timeout): ip for ip in ips}
+        for future in as_completed(futures):
+            ip = futures[future]
+            try:
+                if future.result():
+                    alive[ip] = True
+            except Exception:
+                pass
+    return [ip for ip in ips if ip in alive]
+
+
+def hosts_lines_for(resolutions: list[DomainResolution], check_alive: bool = True) -> list[str]:
     lines: list[str] = []
     seen_pairs: set[tuple[str, str]] = set()
 
     for resolution in resolutions:
-        for address in resolution.all_addresses():
+        addresses = resolution.all_addresses()
+        if check_alive:
+            addresses = filter_alive_ips(addresses)
+        for address in addresses:
             pair = (address, resolution.domain)
             if pair in seen_pairs:
                 continue
             lines.append(f"{address}\t{resolution.domain}")
             seen_pairs.add(pair)
+
+    if check_alive and not lines:
+        import logging
+        logging.getLogger("auto_hosts").warning("All resolved IPs failed HTTPS connectivity check")
 
     return lines
 

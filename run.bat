@@ -1,42 +1,30 @@
 @echo off
-setlocal enabledelayedexpansion
 title Auto Hosts
-
-set "SCRIPT_DIR=%~dp0"
-pushd "%SCRIPT_DIR%"
+cd /d "%~dp0"
 
 net session >nul 2>&1
 if errorlevel 1 (
-    echo Requesting admin privileges...
-    powershell -Command "Start-Process -FilePath '%SCRIPT_DIR%run.bat' -Verb RunAs"
-    exit
+    powershell -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+    exit /b
 )
 
-for /f "tokens=5" %%a in ('netstat -ano ^| findstr /rc:":5678.*LISTENING"') do (
-    echo Killing old server on port 5678 (PID %%a)...
+for /f "tokens=5" %%a in ('netstat -ano 2^>nul ^| find ":5678" ^| find "LISTENING"') do (
     taskkill /PID %%a /F >nul 2>&1
 )
 
-set "PYTHON=%SCRIPT_DIR%.venv\Scripts\python.exe"
-
-if not exist "%PYTHON%" (
-    echo Creating virtual environment...
-    python -m venv "%SCRIPT_DIR%.venv"
+if not exist ".venv\Scripts\python.exe" (
+    echo Creating venv...
+    python -m venv .venv
     if errorlevel 1 (
-        echo Failed to create venv. Is Python installed and in PATH?
+        echo ERROR: Failed to create venv. Is Python installed?
         pause
         exit /b 1
     )
-    echo Installing dependencies...
-    "%PYTHON%" -m pip install -r "%SCRIPT_DIR%requirements.txt" -q
-    if errorlevel 1 (
-        echo Failed to install dependencies.
-        pause
-        exit /b 1
-    )
+    echo Installing packages...
+    .venv\Scripts\python.exe -m pip install -r requirements.txt -q
 )
 
 echo Starting server at http://127.0.0.1:5678
 echo.
-"%PYTHON%" "%SCRIPT_DIR%run.py"
+.venv\Scripts\python.exe run.py
 pause
