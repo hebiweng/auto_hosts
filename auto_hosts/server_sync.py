@@ -13,13 +13,24 @@ def sync_server_hosts(state: TaskState, config: dict, content: str) -> None:
     try:
         ssh = paramiko.SSHClient()
         ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        ssh.connect(
-            config["nas_ip"],
-            int(config["nas_port"]),
-            config["nas_user"],
-            config["nas_pwd"],
-            timeout=8,
-        )
+        key_file = config.get("nas_key_file", "")
+        if key_file:
+            key = paramiko.RSAKey.from_private_key_file(key_file)
+            ssh.connect(
+                config["nas_ip"],
+                int(config["nas_port"]),
+                config["nas_user"],
+                pkey=key,
+                timeout=8,
+            )
+        else:
+            ssh.connect(
+                config["nas_ip"],
+                int(config["nas_port"]),
+                config["nas_user"],
+                config["nas_pwd"],
+                timeout=8,
+            )
         with ssh.open_sftp().open("/etc/hosts", "w") as f:
             f.write(content)
         ssh.close()

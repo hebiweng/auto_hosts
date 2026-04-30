@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+import os
+
 DEFAULT_CONFIG = {
     "domains": "api.themoviedb.org,api.tmdb.org,github.com,u2.dmhy.org,hdbits.org",
     "connect_timeout": "5",
@@ -11,6 +14,7 @@ DEFAULT_CONFIG = {
     "nas_port": "22",
     "nas_user": "admin",
     "nas_pwd": "",
+    "nas_key_file": "",
     "bark_enable": "0",
     "bark_key": "",
     "bark_api": "https://api.day.app",
@@ -80,6 +84,20 @@ DNS_GROUPS = [
     },
 ]
 
+CONFIG_FILE = "user_config.json"
+
+SENSITIVE_KEYS = {"nas_pwd", "mail_pwd", "bark_key", "mail_user", "mail_to", "nas_ip", "nas_user"}
+
+_ENV_MAP = {
+    "nas_pwd": "AUTO_HOSTS_NAS_PWD",
+    "mail_pwd": "AUTO_HOSTS_MAIL_PWD",
+    "bark_key": "AUTO_HOSTS_BARK_KEY",
+    "mail_user": "AUTO_HOSTS_MAIL_USER",
+    "mail_to": "AUTO_HOSTS_MAIL_TO",
+    "nas_ip": "AUTO_HOSTS_NAS_IP",
+    "nas_user": "AUTO_HOSTS_NAS_USER",
+}
+
 
 def csv_values(value: str | None) -> list[str]:
     if not value:
@@ -100,3 +118,32 @@ def normalize_config(payload: dict | None) -> dict:
         timeout = float(DEFAULT_CONFIG["connect_timeout"])
     config["connect_timeout"] = str(timeout)
     return config
+
+
+def apply_env_overrides(config: dict) -> dict:
+    for key, env_var in _ENV_MAP.items():
+        val = os.environ.get(env_var, "")
+        if val:
+            config[key] = val
+    return config
+
+
+def load_user_config() -> dict:
+    if not os.path.exists(CONFIG_FILE):
+        return apply_env_overrides(dict(DEFAULT_CONFIG))
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            saved = json.load(f)
+    except Exception:
+        saved = {}
+    config = DEFAULT_CONFIG | saved
+    return apply_env_overrides(config)
+
+
+def save_user_config(config: dict) -> None:
+    safe = {k: v for k, v in config.items() if k not in SENSITIVE_KEYS}
+    try:
+        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump(safe, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass

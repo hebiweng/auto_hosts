@@ -46,6 +46,8 @@ pip install -r requirements.txt
 python run.py
 ```
 
+Windows 用户可直接双击 `run.bat` 一键启动服务。
+
 启动后打开：
 
 ```text
@@ -60,3 +62,23 @@ http://127.0.0.1:5678
 ## 注意
 
 DNS 解析、Bark、邮件和 SSH 同步都依赖当前网络环境。不同地区、运营商、代理/VPN 状态下，DNS 返回结果可能不同。
+
+## 示例 Hosts 条目
+
+以下为工具实际解析得到的 GitHub 和 TMDB 可用 IP，可直接复制粘贴到系统 Hosts 文件中：
+
+```hosts
+# GitHub
+140.82.113.3    github.com
+140.82.114.3    github.com
+
+# TMDB
+13.224.177.82   api.themoviedb.org
+13.224.177.100  api.themoviedb.org
+143.204.214.2   api.tmdb.org
+143.204.214.10  api.tmdb.org
+
+# 时间：2026-04-30 10:00
+```
+
+> 注意：IP 可能随时间变化，建议定期运行工具获取最新结果。

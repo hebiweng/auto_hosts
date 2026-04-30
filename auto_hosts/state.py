@@ -28,6 +28,8 @@ class TaskState:
         log_line = "" if msg == "" else f"[{time_str}] {msg}"
         with self._lock:
             self.task_log.append(log_line)
+            if len(self.task_log) > 500:
+                self.task_log = self.task_log[-500:]
         print(log_line)
 
     def set_result(self, content: str) -> None:

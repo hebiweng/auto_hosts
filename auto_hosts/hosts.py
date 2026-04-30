@@ -29,14 +29,14 @@ def parse_hosts_lines(lines: list[str]) -> list[tuple[str, str, str]]:
     return valid
 
 
-def check_ip_alive(ip: str, timeout: float = 1) -> bool:
+def check_ip_alive(ip: str, timeout: float = 2) -> bool:
     try:
         parsed_ip = ip_address(ip)
     except ValueError:
         return False
 
     family = socket.AF_INET6 if parsed_ip.version == 6 else socket.AF_INET
-    for port in (80, 443):
+    for port in (22, 80, 443, 8080, 8443):
         target = (ip, port, 0, 0) if parsed_ip.version == 6 else (ip, port)
         try:
             with socket.socket(family, socket.SOCK_STREAM) as sock:
@@ -118,40 +118,46 @@ def write_local_hosts(state: TaskState, new_hosts_lines: list[str]) -> bool:
         return False
 
     state.append_log(f"检测系统：{platform.system()}，Hosts 路径：{hosts_path}")
+
+    domains_to_write = set()
+    for line in new_hosts_lines:
+        parts = line.strip().split()
+        if len(parts) >= 2:
+            domains_to_write.add(parts[1])
+
+    if not domains_to_write:
+        state.append_log("无有效域名，无需写入本地 Hosts")
+        return True
+
+    MARKER = "# ===== 自动写入可用 Hosts ====="
+
     try:
-        existing_domains = set()
+        keep_lines: list[str] = []
+        updated_count = 0
         if os.path.exists(hosts_path):
             with open(hosts_path, "r", encoding="utf-8") as f:
                 for line in f:
                     stripped = line.strip()
+                    if stripped == MARKER:
+                        continue
                     if stripped and not stripped.startswith("#"):
                         parts = stripped.split()
-                        if len(parts) >= 2:
-                            existing_domains.add(parts[1])
+                        if len(parts) >= 2 and parts[1] in domains_to_write:
+                            updated_count += 1
+                            continue
+                    keep_lines.append(line.rstrip("\n"))
 
-        write_lines = []
-        skip_count = 0
-        for line in new_hosts_lines:
-            parts = line.strip().split()
-            if len(parts) < 2:
-                continue
-            domain = parts[1]
-            if domain in existing_domains:
-                state.append_log(f"跳过已存在：{domain}")
-                skip_count += 1
-            else:
-                write_lines.append(line.strip())
+        if updated_count > 0:
+            state.append_log(f"更新已有 Hosts 条目：{updated_count} 个域名")
 
-        if not write_lines:
-            state.append_log("所有域名已存在，无需写入本地 Hosts")
-            return True
-
-        with open(hosts_path, "a", encoding="utf-8") as f:
-            f.write("\n# ===== 自动写入可用 Hosts =====\n")
-            for line in write_lines:
+        with open(hosts_path, "w", encoding="utf-8") as f:
+            for line in keep_lines:
                 f.write(line + "\n")
+            f.write(f"\n{MARKER}\n")
+            for line in new_hosts_lines:
+                f.write(line.strip() + "\n")
 
-        state.append_log(f"本地 Hosts 写入完成：新增 {len(write_lines)} 条，跳过 {skip_count} 条")
+        state.append_log(f"本地 Hosts 写入完成：{len(new_hosts_lines)} 条")
         return True
     except PermissionError:
         state.append_log("权限不足，无法写入本地 Hosts，未执行写入操作")

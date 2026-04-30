@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -54,13 +55,41 @@ class DomainResolution:
 
 
 def resolve_domain(domain: str, dns_servers: list[str], timeout: float) -> DomainResolution:
-    queries: list[DnsQuery] = []
+    calls: list[tuple[str, str, str, str]] = []
     for dns_server in dns_servers:
         for record_type in RECORD_TYPES:
-            queries.append(resolve_record(domain, dns_server, record_type, timeout))
+            calls.append(("dns", dns_server, "", record_type))
     for provider_name, endpoint in DOH_PROVIDERS:
         for record_type in RECORD_TYPES:
-            queries.append(resolve_doh_record(domain, provider_name, endpoint, record_type, timeout))
+            calls.append(("doh", provider_name, endpoint, record_type))
+
+    results: dict[tuple[str, str, str], DnsQuery] = {}
+
+    def _run(call_type: str, arg1: str, arg2: str, rt: str) -> None:
+        if call_type == "dns":
+            results[(call_type, arg1, rt)] = resolve_record(domain, arg1, rt, timeout)
+        else:
+            results[(call_type, arg1, rt)] = resolve_doh_record(domain, arg1, arg2, rt, timeout)
+
+    with ThreadPoolExecutor(max_workers=min(len(calls), 10)) as executor:
+        futures = {
+            executor.submit(_run, call_type, arg1, arg2, rt): (call_type, arg1, arg2, rt)
+            for call_type, arg1, arg2, rt in calls
+        }
+        for future in as_completed(futures):
+            future.result()
+
+    queries: list[DnsQuery] = []
+    for call_type, arg1, arg2, rt in calls:
+        key = (call_type, arg1, rt)
+        if key in results:
+            queries.append(results[key])
+        else:
+            if call_type == "dns":
+                queries.append(DnsQuery(arg1, rt, error="查询失败", source="DNS"))
+            else:
+                queries.append(DnsQuery(arg1, rt, error="查询失败", source="DoH"))
+
     return DomainResolution(domain=domain, queries=queries)
 
 

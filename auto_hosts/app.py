@@ -7,7 +7,6 @@ import webbrowser
 
 from flask import Flask
 
-from .config import DEFAULT_CONFIG
 from .routes import bp
 from .state import TaskState
 from .system import check_admin
@@ -15,7 +14,6 @@ from .system import check_admin
 
 def create_app() -> Flask:
     app = Flask(__name__, template_folder="../templates", static_folder="../static")
-    app.config["DEFAULT_CONFIG"] = DEFAULT_CONFIG
     app.extensions["task_state"] = TaskState()
     app.register_blueprint(bp)
     return app

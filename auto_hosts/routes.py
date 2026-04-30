@@ -4,7 +4,7 @@ import threading
 
 from flask import Blueprint, Response, current_app, jsonify, render_template, request
 
-from .config import DNS_GROUPS, normalize_config
+from .config import DNS_GROUPS, load_user_config, normalize_config, save_user_config
 from .hosts import delete_invalid_local_hosts
 from .state import TaskState
 from .tasks import generate_hosts
@@ -20,7 +20,7 @@ def get_state() -> TaskState:
 def index():
     return render_template(
         "index.html",
-        default=current_app.config["DEFAULT_CONFIG"],
+        default=load_user_config(),
         dns_groups=DNS_GROUPS,
     )
 
@@ -32,6 +32,7 @@ def start():
         return jsonify({"status": "running", "message": "任务正在运行中"}), 409
 
     config = normalize_config(request.get_json(silent=True))
+    save_user_config(config)
     thread = threading.Thread(target=generate_hosts, args=(state, config), daemon=True)
     thread.start()
     return jsonify({"status": "ok"})
