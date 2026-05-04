@@ -103,7 +103,12 @@ def generate_hosts(state: TaskState, config: dict) -> None:
         else:
             sync_server_hosts(state, config, result)
             send_notice(config=config, state=state, title="Hosts 解析完成", content=f"解析 IP：{len(result_lines)} 个")
-            check_local_hosts_invalid(state)
+
+            if config["write_local_hosts"] == "1" or config["nas_enable"] == "1":
+                check_local_hosts_invalid(state)
+            else:
+                state.append_log("")
+                state.append_log("未启用本地 Hosts 写入或服务器同步，跳过失效 Hosts 检测")
 
         state.append_log("")
         state.append_log(f"任务完成，生成 Hosts 条目：{len(result_lines)} 条，总耗时 {time.monotonic() - task_start:.2f}s")

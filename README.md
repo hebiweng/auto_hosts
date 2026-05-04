@@ -59,6 +59,25 @@ http://127.0.0.1:5678
 - Windows：以管理员身份运行终端。
 - macOS/Linux：使用 `sudo python run.py`。
 
+## Docker 部署
+
+```bash
+# 拉取镜像
+docker pull xiaoguiwk/auto_hosts:latest
+
+# 启动容器（仅 DNS 解析 + Web 界面）
+docker run -d -p 5678:5678 --name auto_hosts xiaoguiwk/auto_hosts:latest
+
+# 如需写入本机 Hosts，需要 --network host 和 root 权限
+docker run -d --network host --user root --name auto_hosts xiaoguiwk/auto_hosts:latest
+
+# 或者自己构建
+docker build -t auto_hosts . --no-cache
+docker run -d -p 5678:5678 --name auto_hosts auto_hosts
+```
+
+启动后访问 `http://127.0.0.1:5678`。
+
 ## 注意
 
 DNS 解析、Bark、邮件和 SSH 同步都依赖当前网络环境。不同地区、运营商、代理/VPN 状态下，DNS 返回结果可能不同。
